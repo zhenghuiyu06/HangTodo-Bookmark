@@ -45,6 +45,12 @@ private struct SettingsView: View {
                 Picker(L("便签大小"), selection: $preferences.cardSize) {
                     ForEach(Layout.Size.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
+                Picker(L("绳间氛围"), selection: $preferences.ambience) {
+                    ForEach(AmbienceMode.allCases) { mode in
+                        Label(mode.title, systemImage: mode.symbol).tag(mode)
+                    }
+                }
+                Toggle(L("鼠标划过书签时随风轻摆"), isOn: $preferences.windSwayEnabled)
             }
             Section(L("显示与启动")) {
                 Toggle(L("鼠标停在菜单栏时展开"), isOn: $preferences.opensFromMenuBar)

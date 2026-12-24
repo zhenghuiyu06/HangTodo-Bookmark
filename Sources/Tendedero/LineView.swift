@@ -33,6 +33,7 @@ enum Layout {
     static let nextID = UUID(uuidString: "00000000-0000-0000-0000-000000000008")!
     static let manageID = UUID(uuidString: "00000000-0000-0000-0000-000000000009")!
     static let emptyID = UUID(uuidString: "00000000-0000-0000-0000-000000000004")!
+    static let ambienceID = UUID(uuidString: "00000000-0000-0000-0000-000000000010")!
 
     static func sag(width: CGFloat) -> CGFloat { min(25, width * 0.018) }
     static func ropeY(x: CGFloat, width: CGFloat) -> CGFloat {
@@ -80,7 +81,13 @@ struct LineView: View {
             let width = geo.size.width
             let tasks = store.visibleTasks
             ZStack(alignment: .topLeading) {
+                if preferences.ambience.resolved() == .aurora {
+                    RopeDecorView(width: width, mode: preferences.ambience, active: line.revealed && !reduceMotion)
+                }
                 Rope(width: width)
+                if preferences.ambience.resolved() != .aurora {
+                    RopeDecorView(width: width, mode: preferences.ambience, active: line.revealed && !reduceMotion)
+                }
                 toolbar(compact: width < 1180 || preferences.language == .english)
                     .fixedSize()
                     .position(x: width / 2, y: 27)
@@ -93,8 +100,9 @@ struct LineView: View {
                 ForEach(renderedTasks(tasks), id: \.element.id) { index, task in
                     let x = Layout.x(index: index, count: tasks.count, width: width,
                                      visible: line.visibleCount, scroll: line.scroll)
+                    let totalHeight = (line.cardMetrics[task.id]?.height ?? 100) + PeggedView.bookmarkTailExtra + PeggedView.hangerHeightExtra
                     PeggedView(task: task, store: store, line: line, onEdit: { onEdit(task) }, onDelete: { onDelete(task) })
-                        .position(x: x, y: Layout.ropeY(x: x, width: width) - Layout.pinAbove + ((line.cardMetrics[task.id]?.height ?? 100) + 14) / 2)
+                        .position(x: x, y: Layout.ropeY(x: x, width: width) - Layout.pinAbove + totalHeight / 2)
                         .opacity(min(1, max(0, min(x, width - x) / 65)))
                         .transition(.opacity.combined(with: .offset(y: -12)))
                 }
@@ -109,6 +117,12 @@ struct LineView: View {
                     undoFooter(undo)
                         .fixedSize()
                         .position(x: width / 2, y: line.panelHeight - 21)
+                }
+                AmbienceParticleOverlay(mode: preferences.ambience,
+                                        active: line.revealed && !reduceMotion,
+                                        windBias: line.windVelocity)
+                if let celebration = line.celebration, !reduceMotion {
+                    CompletionCelebrationOverlay(event: celebration, mode: preferences.ambience)
                 }
             }
             .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.85), value: tasks.map(\.id))
@@ -178,6 +192,29 @@ struct LineView: View {
                 .controlSize(.small)
                 .accessibilityLabel(L("新增任务"))
                 .reportHitRect(Layout.addID)
+            Menu {
+                ForEach(AmbienceMode.allCases) { mode in
+                    Button {
+                        preferences.ambience = mode
+                    } label: {
+                        HStack {
+                            Label(mode.title, systemImage: mode.symbol)
+                            if preferences.ambience == mode {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Text(preferences.ambience.badgeEmoji)
+                    .font(.system(size: 13))
+                    .frame(width: 24, height: 22)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+            }
+            .menuIndicator(.hidden)
+            .help(L("切换绳间动态氛围"))
+            .accessibilityLabel(L("切换绳间动态氛围"))
+            .reportHitRect(Layout.ambienceID)
         }
         .font(.system(size: 12, weight: .medium))
         .buttonStyle(.plain)
@@ -280,9 +317,11 @@ struct Rope: View {
     }
     var body: some View {
         ZStack {
-            path.stroke(Color.black.opacity(0.22), lineWidth: 1.4).offset(y: 1.2).blur(radius: 1.2)
-            path.stroke(Color(white: 0.55), lineWidth: 1.2)
-            path.stroke(Color.white.opacity(0.45), lineWidth: 0.4).offset(y: -0.35)
+            path.stroke(Color.black.opacity(0.28), lineWidth: 3.0).offset(y: 1.6).blur(radius: 1.6)
+            path.stroke(Color(red: 0.56, green: 0.43, blue: 0.30), lineWidth: 2.6)
+            path.stroke(Color(red: 0.85, green: 0.74, blue: 0.58).opacity(0.75),
+                        style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [4, 3]))
+                .offset(y: -0.35)
         }
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
                                       .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],

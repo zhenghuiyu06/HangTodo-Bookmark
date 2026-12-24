@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SwiftUI
 
 @MainActor
 final class Line: ObservableObject {
@@ -12,11 +13,22 @@ final class Line: ObservableObject {
     @Published var insertBefore = true
     @Published var showsCategories = false
     @Published var pointer: CGPoint?
+    @Published var windVelocity: CGFloat = 0
+    @Published var celebration: CelebrationEvent?
     var hitRects: [UUID: CGRect] = [:]
     var targetRects: [UUID: CGRect] = [:]
     var targetDestinations: [UUID: TaskDestination] = [:]
     var visibleCount = 5
     var itemCount = 0
+
+    func triggerCelebration(at origin: CGPoint, color: Color) {
+        let event = CelebrationEvent(origin: origin, color: color)
+        celebration = event
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { [weak self] in
+            guard self?.celebration?.id == event.id else { return }
+            self?.celebration = nil
+        }
+    }
 
     var categoryDockVisible: Bool { draggingID != nil || showsCategories }
 

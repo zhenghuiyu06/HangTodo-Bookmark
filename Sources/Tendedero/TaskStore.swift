@@ -91,6 +91,7 @@ final class TaskStore: ObservableObject {
     let fileURL: URL
     private let defaults: UserDefaults
     private var storageAvailable = true
+    private var lastLoadedModDate: Date?
 
     nonisolated static var defaultFileURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -106,6 +107,7 @@ final class TaskStore: ObservableObject {
                 try archive.validate()
                 tasks = archive.tasks
                 categories = archive.categories
+                lastLoadedModDate = Self.fileModDate(at: fileURL)
             } catch {
                 storageAvailable = false
                 errorMessage = F("无法读取任务：%@\n%@", error.localizedDescription, fileURL.path)
@@ -118,6 +120,32 @@ final class TaskStore: ObservableObject {
             }
         }
         selectedQuadrant = defaults.string(forKey: "todoQuadrant").flatMap(Quadrant.init(rawValue:))
+    }
+
+    private static func fileModDate(at url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
+    }
+
+    /// Hot-reload tasks.json when modified externally (e.g., by AI study coach sync script).
+    @discardableResult
+    func reloadFromDiskIfChanged() -> Bool {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
+        let modDate = Self.fileModDate(at: fileURL)
+        if let modDate, let lastLoadedModDate, modDate == lastLoadedModDate { return false }
+        do {
+            let archive = try JSONDecoder().decode(TaskArchive.self, from: Data(contentsOf: fileURL))
+            try archive.validate()
+            storageAvailable = true
+            categories = archive.categories
+            tasks = archive.tasks
+            lastLoadedModDate = modDate
+            if let current = selectedCategoryID, !categories.contains(where: { $0.id == current }) {
+                selectedCategoryID = TaskCategory.workID
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 
     var visibleTasks: [TodoTask] {
@@ -303,6 +331,7 @@ final class TaskStore: ObservableObject {
             let data = try encoder.encode(archive)
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: fileURL, options: .atomic)
+            lastLoadedModDate = Self.fileModDate(at: fileURL)
             categories = archive.categories
             tasks = archive.tasks
             return true

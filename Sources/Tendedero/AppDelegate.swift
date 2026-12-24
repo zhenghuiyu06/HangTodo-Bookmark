@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var modalOpen = false
     private var windowTracker = WindowSwitchTracker()
     private var lastWindowCheck = Date.distantPast
+    private var lastPointerX: CGFloat?
 
     init(store: TaskStore? = nil, menu: NSMenu = NSMenu()) {
         self.store = store ?? TaskStore()
@@ -104,6 +105,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(revealExistingInstance),
             name: SingleInstance.revealNotification, object: SingleInstance.identifier)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(handleExternalReload),
+            name: Notification.Name("app.hangtodo.reload"), object: nil)
         let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -133,7 +136,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    @objc private func revealExistingInstance(_ notification: Notification) { show() }
+    @objc private func revealExistingInstance(_ notification: Notification) {
+        store.reloadFromDiskIfChanged()
+        show()
+    }
+
+    @objc private func handleExternalReload(_ notification: Notification) {
+        if store.reloadFromDiskIfChanged() {
+            updateLayout()
+        }
+    }
 
     private func updateLayout(on chosenScreen: NSScreen? = nil) {
         guard let screen = chosenScreen ?? panel.screen ?? LinePanel.screenUnderPointer() else { return }
@@ -152,12 +164,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func resizePanel(on chosenScreen: NSScreen? = nil) {
         let tasks = store.visibleTasks
         let maxHeight = line.renderedIndices(count: tasks.count).map { line.cardMetrics[tasks[$0].id]?.height ?? 100 }.max() ?? 100
-        let height = max(250, maxHeight + Layout.ropeTop + 25 + 14 + 52)
+        let height = max(275, maxHeight + PeggedView.bookmarkTailExtra + PeggedView.hangerHeightExtra + Layout.ropeTop + 25 + 52)
         if line.panelHeight != height { line.panelHeight = height }
         panel.placeOnScreen(chosenScreen ?? panel.screen, height: height)
     }
 
     private func show() {
+        store.reloadFromDiskIfChanged()
         updateLayout(on: LinePanel.screenUnderPointer())
         guard let screen = panel.screen, !FullScreen.blocksLine(on: screen) else { return }
         windowTracker.baseline = ForegroundWindow.current()
@@ -170,6 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         line.revealed = false
         line.showsCategories = false
         line.pointer = nil
+        line.windVelocity = 0
+        lastPointerX = nil
         hotZoneSince = nil
         menuBarSuppressed = true
         panel.ignoresMouseEvents = true
@@ -238,6 +253,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let point = localPoint(mouse)
         if line.pointer != point { line.pointer = point }
+        if let prevX = lastPointerX {
+            let dx = point.x - prevX
+            let smoothed = line.windVelocity * 0.65 + max(-12, min(12, dx * 0.35)) * 0.35
+            line.windVelocity = abs(smoothed) < 0.05 ? 0 : smoothed
+        }
+        lastPointerX = point.x
         let overControl = line.hitRects.values.contains { $0.insetBy(dx: -4, dy: -4).contains(point) }
         panel.ignoresMouseEvents = line.draggingID == nil && !overControl
         if now.timeIntervalSince(lastWindowCheck) >= 0.2, trackingMenus == 0, !modalOpen, line.draggingID == nil {
