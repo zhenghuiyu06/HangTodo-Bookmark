@@ -29,7 +29,7 @@ struct BookmarkShape: Shape {
 }
 
 struct PeggedView: View {
-    static let bookmarkTailExtra: CGFloat = 24
+    static let bookmarkTailExtra: CGFloat = 34
     static let hangerHeightExtra: CGFloat = 18
 
     let task: TodoTask
@@ -149,7 +149,18 @@ struct PeggedView: View {
                     Spacer(minLength: 4)
                     if let completed = task.completedAt {
                         Text(completed, format: .dateTime.month().day()).lineLimit(1)
+                    } else {
+                        Text(task.createdAt, format: .dateTime.month().day()).lineLimit(1)
                     }
+                }
+                .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 6) {
+                    Label(store.categoryName(task.categoryID), systemImage: "bookmark.fill")
+                        .foregroundStyle(task.quadrant.color.opacity(0.85))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(task.completedAt ?? task.createdAt, format: .dateTime.month().day()).lineLimit(1)
                 }
                 .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             }

@@ -162,8 +162,22 @@ struct LineView: View {
         .reportHitRect(previous ? Layout.previousID : Layout.nextID)
     }
 
+    private var todayBadgeText: String {
+        let formatter = DateFormatter()
+        formatter.locale = preferences.language.locale
+        formatter.dateFormat = preferences.language == .chinese ? "M月d日 E" : "MMM d · EEE"
+        return formatter.string(from: Date())
+    }
+
     private func toolbar(compact: Bool) -> some View {
         HStack(spacing: 12) {
+            Label(todayBadgeText, systemImage: "calendar")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                .lineLimit(1)
+            Divider().frame(height: 18)
             Button { line.showsCategories.toggle() } label: {
                 Label(store.selectedCategoryID.map(store.categoryName) ?? L("全部分类"), systemImage: "folder")
                     .lineLimit(1).frame(maxWidth: 120)
